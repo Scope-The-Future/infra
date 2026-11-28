@@ -1,0 +1,102 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB:?required}
+      POSTGRES_USER:     ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER:  ${RABBITMQ_USER:?required}
+      RABBITMQ_DEFAULT_PASS:  ${RABBITMQ_PASSWORD:?required}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"      # AMQP
+      - "15672:15672"    # management UI
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  order-service:
+    build: ../../cloud-platform/services/order-service
+    env_file: .env
+    environment:
+      RESTAURANT_MENU_SERVICE_URL: http://restaurant-menu-service:8000
+    ports:
+      - "8001:8000"
+    depends_on:
+      postgres:                { condition: service_healthy }
+      redis:                   { condition: service_healthy }
+      rabbitmq:                { condition: service_healthy }
+      restaurant-menu-service: { condition: service_started }
+
+  restaurant-menu-service:
+    build: ../../cloud-platform/services/restaurant-menu-service
+    env_file: .env
+    ports:
+      - "8002:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+
+  booking-service:
+    build: ../../cloud-platform/services/booking-service
+    env_file: .env
+    ports:
+      - "8003:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  identity-service:
+    build: ../../cloud-platform/services/identity-service
+    env_file: .env
+    ports:
+      - "8004:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+
+  reference-books-nomenclature-service:
+    build: ../../cloud-platform/services/reference-books-nomenclature-service
+    env_file: .env
+    ports:
+      - "8005:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+  rabbitmqdata:
