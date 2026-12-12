@@ -85,6 +85,8 @@ services:
       INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_order
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL:-}
+      DEV_MODE: ${DEV_MODE:-1}
     ports:
       - "8001:8000"
     depends_on:
@@ -92,6 +94,11 @@ services:
       redis:                   { condition: service_healthy }
       rabbitmq:                { condition: service_healthy }
       restaurant-menu-service: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
   restaurant-menu-service:
     build: ../../cloud-platform/services/restaurant-menu-service
