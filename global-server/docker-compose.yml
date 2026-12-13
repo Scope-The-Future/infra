@@ -188,6 +188,27 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Единственная внешняя точка входа. Порты сервисов выше оставлены для
+  # отладки; после проверки их можно привязать к 127.0.0.1 или убрать.
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"       # позже здесь появится 443:443 для TLS
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      gateway-ws:              { condition: service_started }
+      order-service:           { condition: service_started }
+      restaurant-menu-service: { condition: service_started }
+      booking-service:         { condition: service_started }
+      identity-service:        { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
 secrets:
   identity_runtime_password:
     file: ${IDENTITY_RUNTIME_PASSWORD_FILE:?required}
@@ -200,3 +221,13 @@ volumes:
   pgdata:
   redisdata:
   rabbitmqdata:
+
+networks:
+  # Фиксированная подсеть нужна, чтобы gateway-ws мог доверять
+  # X-Forwarded-For только от nginx: в cloud-platform uvicorn запускается с
+  # --proxy-headers --forwarded-allow-ips=172.31.250.0/24. Используется узкая
+  # явно заданная подсеть, чтобы адрес nginx был предсказуемым для cloud-platform.
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
