@@ -95,7 +95,6 @@ services:
   #     - "8005:8000"
   #   depends_on:
   #     postgres: { condition: service_healthy }
-
   gateway-ws:
     build: ../../cloud-platform/services/gateway-ws   # путь от папки compose
     env_file: .env
@@ -126,7 +125,6 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
-
 volumes:
   pgdata:
   redisdata:
