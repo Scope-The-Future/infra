@@ -36,7 +36,8 @@ KEY_ENCRYPTION_ID должен соответствовать версии Ferne
 ## Порядок запуска
 
 1. `identity-migrate` ждёт готовности существующего postgres, выполняет
-   Alembic upgrade head и выдаёт права на схему identity заранее созданной роли identity_app.
+   `alembic upgrade head`: Python-ревизии создают таблицы, каталог и выдают права
+   на схему identity заранее созданной роли identity_app. Отдельных SQL-скриптов нет.
 2. `identity-bootstrap` запускается только после успешных миграций и создаёт администратора.
 3. `identity-service` запускается после bootstrap и готовности postgres, redis, rabbitmq.
 
