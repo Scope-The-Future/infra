@@ -88,13 +88,13 @@ services:
       postgres: { condition: service_healthy }
       redis:    { condition: service_healthy }
 
-  reference-books-nomenclature-service:
-    build: ../../cloud-platform/services/reference-books-nomenclature-service
-    env_file: .env
-    ports:
-      - "8005:8000"
-    depends_on:
-      postgres: { condition: service_healthy }
+  # reference-books-nomenclature-service:
+  #   build: ../../cloud-platform/services/reference-books-nomenclature-service
+  #   env_file: .env
+  #   ports:
+  #     - "8005:8000"
+  #   depends_on:
+  #     postgres: { condition: service_healthy }
 
   gateway-ws:
     build: ../../cloud-platform/services/gateway-ws   # путь от папки compose
