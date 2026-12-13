@@ -95,7 +95,36 @@ services:
   #     - "8005:8000"
   #   depends_on:
   #     postgres: { condition: service_healthy }
-
+  gateway-ws:
+    build: ../../cloud-platform/services/gateway-ws   # путь от папки compose
+    env_file: .env
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER:?required}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?required}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
+      PUSH_SECRET: ${PUSH_SECRET:?required}
+      GATEWAY_ID: gateway-1
+      GATEWAY_URLS_JSON: '{"gateway-1":"http://gateway-ws:8080"}'
+      FLEET_SYNC_URL: http://gateway-ws:8080
+      ALLOWED_POINT_NETS: ${POINT_VPN_CIDR:?required}
+      ALLOWED_NETS: ${POINT_VPN_CIDR:?required}
+      POINT_SYNC_PORT: ${POINT_SYNC_PORT:-8080}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      TOKENS_JSON: ${GATEWAY_TOKENS_JSON:-}   # в .env: GATEWAY_TOKENS_JSON='{"point-1":"<sha256>"}'
+      # DEV_MODE: "1"                        # только для локальной отладки
+    ports:
+      - "8006:8080"
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
 volumes:
   pgdata:
   redisdata:
