@@ -79,14 +79,81 @@ services:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  # Both jobs use the existing shared PostgreSQL database and the service setup image.
+  identity-migrate:
+    build:
+      context: ../../cloud-platform/services/identity-service
+      target: setup
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      IDENTITY_RUNTIME_PASSWORD_FILE: /run/secrets/identity_runtime_password
+    secrets:
+      - identity_runtime_password
+    volumes:
+      - ./identity/provision_role.py:/infra/provision_role.py:ro
+    command:
+      - sh
+      - -ec
+      - python /infra/provision_role.py && alembic upgrade head && python db/grant_runtime.py
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  identity-bootstrap:
+    build:
+      context: ../../cloud-platform/services/identity-service
+      target: setup
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      IDENTITY_ADMIN_LOGIN: ${IDENTITY_ADMIN_LOGIN:?required}
+      IDENTITY_ADMIN_PASSWORD_FILE: /run/secrets/identity_admin_password
+    secrets:
+      - identity_admin_password
+    command: [python, db/bootstrap.py]
+    depends_on:
+      identity-migrate: { condition: service_completed_successfully }
+    restart: 'no'
+
   identity-service:
-    build: ../../cloud-platform/services/identity-service
-    env_file: .env
+    build:
+      context: ../../cloud-platform/services/identity-service
+      target: runtime
+    # Do not pass the owner's shared .env credentials into the runtime container.
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: identity_app
+      POSTGRES_PASSWORD_FILE: /run/secrets/identity_runtime_password
+      REDIS_URL: ${IDENTITY_REDIS_URL:-redis://redis:6379/0}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: '5672'
+      RABBITMQ_USER: ${RABBITMQ_USER:?required}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?required}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      JWT_ISSUER: ${JWT_ISSUER:?required}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
+      KEY_ENCRYPTION_ID: ${KEY_ENCRYPTION_ID:?required}
+      KEY_ENCRYPTION_KEY_FILE: /run/secrets/identity_encryption_key
+      KEY_GRACE_DAYS: ${KEY_GRACE_DAYS:-7}
+    secrets:
+      - identity_runtime_password
+      - identity_encryption_key
     ports:
       - "8004:8000"
     depends_on:
       postgres: { condition: service_healthy }
-      redis:    { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      identity-bootstrap: { condition: service_completed_successfully }
 
   reference-books-nomenclature-service:
     build: ../../cloud-platform/services/reference-books-nomenclature-service
@@ -95,6 +162,14 @@ services:
       - "8005:8000"
     depends_on:
       postgres: { condition: service_healthy }
+
+secrets:
+  identity_runtime_password:
+    file: ${IDENTITY_RUNTIME_PASSWORD_FILE:?required}
+  identity_encryption_key:
+    file: ${IDENTITY_KEY_ENCRYPTION_KEY_FILE:?required}
+  identity_admin_password:
+    file: ${IDENTITY_ADMIN_PASSWORD_FILE:?required}
 
 volumes:
   pgdata:
