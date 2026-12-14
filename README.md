@@ -29,14 +29,16 @@ Docker Compose и инфраструктура проекта, k8s, автоде
 | `menu.localhost` | `restaurant-menu-service:8000` | всё |
 | `booking.localhost` | `booking-service:8000` | всё |
 | `identity.localhost` | `identity-service:8000` | всё |
+| `storage.localhost` | `minio:9000` | S3 API для presigned GET картинок меню |
 
-`/internal/*` у gateway-ws наружу не отдаётся (404).
+`/internal/*` у gateway-ws, order-service и restaurant-menu-service наружу не
+отдаётся (404); эти эндпоинты доступны только внутри compose-сети.
 
 Для локальной разработки добавьте имена в `C:\Windows\System32\drivers\etc\hosts`
 (или `/etc/hosts`):
 
 ```text
-127.0.0.1 gateway.localhost api.localhost menu.localhost booking.localhost identity.localhost
+127.0.0.1 gateway.localhost api.localhost menu.localhost booking.localhost identity.localhost storage.localhost
 ```
 
 Проверка и перезагрузка конфига:
@@ -55,6 +57,21 @@ curl http://api.localhost/docs
 доверять `X-Forwarded-For` только от nginx и запускается с
 `--proxy-headers --forwarded-allow-ips=172.31.250.0/24`. Без этого проверка
 VPN-IP точки увидит адрес nginx вместо адреса клиента.
+
+## Хранилище и базы данных
+
+- `minio` — S3-совместимое хранилище картинок меню. Бакет `${MINIO_BUCKET}`
+  (по умолчанию `menu-assets`) создаётся автоматически при первом старте.
+  Официальные образы `minio/minio` больше не публикуются публично, поэтому
+  используется `bitnamilegacy/minio`. Presigned GET подписывается публичным
+  эндпоинтом `MINIO_PUBLIC_ENDPOINT` (`http://storage.localhost`), поэтому
+  `storage.localhost` должен резолвиться у клиента и проходить через nginx.
+- Каждый сервис со своими миграциями получает отдельную БД (создаётся скриптом
+  `global-server/postgres/init/01-create-databases.sh` при первой инициализации
+  тома `pgdata`): `fleet_sync` — gateway-ws, `restaurant_order` — order-service,
+  `restaurant_menu` — restaurant-menu-service. Это исключает конфликт
+  `alembic_version`. Если том `pgdata` уже существует, создайте БД вручную:
+  `CREATE DATABASE fleet_sync; CREATE DATABASE restaurant_order; CREATE DATABASE restaurant_menu;`.
 
 ## Локальное приложение
 
