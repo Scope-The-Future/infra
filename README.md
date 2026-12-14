@@ -8,3 +8,6 @@ Docker Compose и инфраструктура проекта, k8s, автоде
 | identity-service | 8004 |
 | reference-books-nomenclature-service | 8005 |
 | gateway-ws | 8006 |
+
+Подключение identity-service к существующим PostgreSQL/Redis/RabbitMQ и порядок
+миграций: [global-server/identity/README.md](global-server/identity/README.md).
