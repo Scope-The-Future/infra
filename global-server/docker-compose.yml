@@ -7,6 +7,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Creates the per-service databases (fleet_sync, restaurant_order,
+      # restaurant_menu) on first initialization of the volume.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "5432:5432"
     healthcheck:
@@ -48,11 +51,40 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # S3-compatible storage for menu images. Only restaurant-menu-service talks to
+  # the internal endpoint; clients reach presigned GETs through storage.localhost.
+  #
+  # Upstream `minio/minio` images are no longer published publicly (Docker Hub
+  # 404, Quay requires auth), so this uses the maintained Bitnami legacy build.
+  # MINIO_DEFAULT_BUCKETS creates the bucket on first start.
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER:       ${MINIO_ACCESS_KEY:?required}
+      MINIO_ROOT_PASSWORD:   ${MINIO_SECRET_KEY:?required}
+      MINIO_DEFAULT_BUCKETS: ${MINIO_BUCKET:-menu-assets}
+      MINIO_API_PORT_NUMBER: "9000"
+      MINIO_CONSOLE_PORT_NUMBER: "9001"
+    volumes:
+      - miniodata:/bitnami/minio/data
+    ports:
+      - "9000:9000"    # S3 API
+      - "9001:9001"    # console
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   order-service:
     build: ../../cloud-platform/services/order-service
     env_file: .env
     environment:
       RESTAURANT_MENU_SERVICE_URL: http://restaurant-menu-service:8000
+      INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_order
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     ports:
       - "8001:8000"
     depends_on:
@@ -64,11 +96,27 @@ services:
   restaurant-menu-service:
     build: ../../cloud-platform/services/restaurant-menu-service
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_menu
+      INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://storage.localhost}
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?required}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?required}
+      MINIO_BUCKET: ${MINIO_BUCKET:-menu-assets}
     ports:
       - "8002:8000"
     depends_on:
       postgres: { condition: service_healthy }
       redis:    { condition: service_healthy }
+      minio:    { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
 
   booking-service:
     build: ../../cloud-platform/services/booking-service
@@ -173,7 +221,10 @@ services:
       ALLOWED_POINT_NETS: ${POINT_VPN_CIDR:?required}
       ALLOWED_NETS: ${POINT_VPN_CIDR:?required}
       POINT_SYNC_PORT: ${POINT_SYNC_PORT:-8080}
-      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/fleet_sync
+      MENU_SERVICE_URL: http://restaurant-menu-service:8000
+      # uvicorn trusts X-Forwarded-For from the compose bridge (nginx).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.31.250.0/24}
       TOKENS_JSON: ${GATEWAY_TOKENS_JSON:-}   # в .env: GATEWAY_TOKENS_JSON='{"point-1":"<sha256>"}'
       # DEV_MODE: "1"                        # только для локальной отладки
     ports:
@@ -181,8 +232,31 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+      restaurant-menu-service: { condition: service_started }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # Единственная внешняя точка входа. Порты сервисов выше оставлены для
+  # отладки; после проверки их можно привязать к 127.0.0.1 или убрать.
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"       # позже здесь появится 443:443 для TLS
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+    depends_on:
+      gateway-ws:              { condition: service_started }
+      order-service:           { condition: service_started }
+      restaurant-menu-service: { condition: service_started }
+      booking-service:         { condition: service_started }
+      identity-service:        { condition: service_started }
+      minio:                   { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -200,3 +274,14 @@ volumes:
   pgdata:
   redisdata:
   rabbitmqdata:
+  miniodata:
+
+networks:
+  # Фиксированная подсеть нужна, чтобы gateway-ws мог доверять
+  # X-Forwarded-For только от nginx: в cloud-platform uvicorn запускается с
+  # --proxy-headers --forwarded-allow-ips=172.31.250.0/24. Используется узкая
+  # явно заданная подсеть, чтобы адрес nginx был предсказуемым для cloud-platform.
+  default:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
