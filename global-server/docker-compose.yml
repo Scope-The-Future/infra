@@ -81,6 +81,10 @@ services:
     build: ../../cloud-platform/services/order-service
     env_file: .env
     environment:
+      DEV_MODE: "0"
+      IDENTITY_JWKS_URL: http://identity-service:8000/.well-known/jwks.json
+      IDENTITY_JWT_ISSUER: ${JWT_ISSUER:?required}
+      IDENTITY_JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
       RESTAURANT_MENU_SERVICE_URL: http://restaurant-menu-service:8000
       INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_order
@@ -247,9 +251,11 @@ services:
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       MENU_SERVICE_URL: http://restaurant-menu-service:8000
       ORDER_SERVICE_URL: http://order-service:8000
+      IDENTITY_SERVICE_URL: http://identity-service:8000
     depends_on:
       restaurant-menu-service: { condition: service_started }
       order-service: { condition: service_started }
+      identity-service: { condition: service_started }
     restart: unless-stopped
 
   client-site:
