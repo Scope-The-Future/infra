@@ -134,10 +134,18 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_booking
       INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       DEV_MODE: ${DEV_MODE:-1}
+      # gateway-ws internal API: cloud reservations are pushed to the point
+      # (place/cancel) through the gateway's WebSocket connection.
+      GATEWAY_URL: http://gateway-ws:8080
+      # Consumes point.reservation.* events from platform.events.
+      RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      POINT_EVENTS_CONSUMER: ${BOOKING_POINT_EVENTS_CONSUMER:-1}
     ports:
       - "8003:8000"
     depends_on:
       postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      gateway-ws: { condition: service_started }
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/readyz')"]
       interval: 10s

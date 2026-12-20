@@ -59,6 +59,19 @@ curl http://api.localhost/docs
 `--proxy-headers --forwarded-allow-ips=172.31.250.0/24`. Без этого проверка
 VPN-IP точки увидит адрес nginx вместо адреса клиента.
 
+## Синхронизация booking-service с точками
+
+`booking-service` подключён к `gateway-ws` и RabbitMQ в `global-server/docker-compose.yml`:
+
+- `GATEWAY_URL=http://gateway-ws:8080` и `INTERNAL_TOKEN` (= `GATEWAY_INTERNAL_TOKEN`)
+  — сервис вызывает `/internal/v1/points/{point_id}/reservations` шлюза, чтобы
+  отправить бронь в точку и отменить её; для этого в `depends_on` добавлен
+  `gateway-ws`;
+- `RABBITMQ_URL` и `POINT_EVENTS_CONSUMER` (`BOOKING_POINT_EVENTS_CONSUMER`,
+  по умолчанию `1`) — очередь `booking-service.point-events` читает
+  `point.reservation.*` из `platform.events`, которые публикует `gateway-ws`;
+  без `RABBITMQ_URL` consumer выключен и сервис работает только по HTTP.
+
 ## Хранилище и базы данных
 
 - `minio` — S3-совместимое хранилище картинок меню. Бакет `${MINIO_BUCKET}`
