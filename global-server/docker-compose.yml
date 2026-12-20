@@ -32,6 +32,10 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+    networks:
+      default:
+        aliases:
+          - redis
 
   rabbitmq:
     image: rabbitmq:4-management
@@ -50,6 +54,10 @@ services:
       timeout: 10s
       retries: 10
     restart: unless-stopped
+    networks:
+      default:
+        aliases:
+          - rabbitmq
 
   # S3-compatible storage for menu images. Only restaurant-menu-service talks to
   # the internal endpoint; clients reach presigned GETs through storage.localhost.
@@ -76,6 +84,10 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    networks:
+      default:
+        aliases:
+          - minio
 
   order-service:
     build: ../../cloud-platform/services/order-service
