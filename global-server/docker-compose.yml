@@ -8,7 +8,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Creates the per-service databases (fleet_sync, restaurant_order,
-      # restaurant_menu) on first initialization of the volume.
+      # restaurant_menu, restaurant_booking) on first initialization of the volume.
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     ports:
       - "5432:5432"
@@ -130,11 +130,21 @@ services:
   booking-service:
     build: ../../cloud-platform/services/booking-service
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_booking
+      INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
+      DEV_MODE: ${DEV_MODE:-1}
     ports:
       - "8003:8000"
     depends_on:
       postgres: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/readyz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
 
   # Both jobs use the existing shared PostgreSQL database and the service setup image.
   identity-migrate:

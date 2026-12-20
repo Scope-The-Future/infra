@@ -31,8 +31,9 @@ Docker Compose и инфраструктура проекта, k8s, автоде
 | `identity.localhost` | `identity-service:8000` | всё |
 | `storage.localhost` | `minio:9000` | S3 API для presigned GET картинок меню |
 
-`/internal/*` у gateway-ws, order-service и restaurant-menu-service наружу не
-отдаётся (404); эти эндпоинты доступны только внутри compose-сети.
+`/internal/*` у gateway-ws, order-service, restaurant-menu-service и
+booking-service наружу не отдаётся (404); эти эндпоинты доступны только внутри
+compose-сети.
 
 Для локальной разработки добавьте имена в `C:\Windows\System32\drivers\etc\hosts`
 (или `/etc/hosts`):
@@ -69,9 +70,10 @@ VPN-IP точки увидит адрес nginx вместо адреса кли
 - Каждый сервис со своими миграциями получает отдельную БД (создаётся скриптом
   `global-server/postgres/init/01-create-databases.sh` при первой инициализации
   тома `pgdata`): `fleet_sync` — gateway-ws, `restaurant_order` — order-service,
-  `restaurant_menu` — restaurant-menu-service. Это исключает конфликт
-  `alembic_version`. Если том `pgdata` уже существует, создайте БД вручную:
-  `CREATE DATABASE fleet_sync; CREATE DATABASE restaurant_order; CREATE DATABASE restaurant_menu;`.
+  `restaurant_menu` — restaurant-menu-service, `restaurant_booking` —
+  booking-service. Это исключает конфликт `alembic_version`. Если том `pgdata`
+  уже существует, создайте БД вручную:
+  `CREATE DATABASE fleet_sync; CREATE DATABASE restaurant_order; CREATE DATABASE restaurant_menu; CREATE DATABASE restaurant_booking;`.
 
 ## Локальное приложение
 

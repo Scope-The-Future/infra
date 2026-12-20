@@ -3,11 +3,12 @@
 #
 # Each service that owns a schema gets its own database so their Alembic
 # migrations do not collide in a shared `alembic_version` table:
-#   fleet_sync        -> gateway-ws
-#   restaurant_order  -> order-service
-#   restaurant_menu   -> restaurant-menu-service
+#   fleet_sync          -> gateway-ws
+#   restaurant_order    -> order-service
+#   restaurant_menu     -> restaurant-menu-service
+#   restaurant_booking  -> booking-service
 #
-# booking-service and identity-service keep using POSTGRES_DB.
+# identity-service keeps using POSTGRES_DB (schema identity).
 set -e
 
 create_db() {
@@ -24,3 +25,4 @@ create_db() {
 create_db fleet_sync
 create_db restaurant_order
 create_db restaurant_menu
+create_db restaurant_booking
