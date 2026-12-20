@@ -31,8 +31,9 @@ Docker Compose и инфраструктура проекта, k8s, автоде
 | `identity.localhost` | `identity-service:8000` | всё |
 | `storage.localhost` | `minio:9000` | S3 API для presigned GET картинок меню |
 
-`/internal/*` у gateway-ws, order-service и restaurant-menu-service наружу не
-отдаётся (404); эти эндпоинты доступны только внутри compose-сети.
+`/internal/*` у gateway-ws, order-service, restaurant-menu-service и
+booking-service наружу не отдаётся (404); эти эндпоинты доступны только внутри
+compose-сети.
 
 Для локальной разработки добавьте имена в `C:\Windows\System32\drivers\etc\hosts`
 (или `/etc/hosts`):
@@ -58,6 +59,19 @@ curl http://api.localhost/docs
 `--proxy-headers --forwarded-allow-ips=172.31.250.0/24`. Без этого проверка
 VPN-IP точки увидит адрес nginx вместо адреса клиента.
 
+## Синхронизация booking-service с точками
+
+`booking-service` подключён к `gateway-ws` и RabbitMQ в `global-server/docker-compose.yml`:
+
+- `GATEWAY_URL=http://gateway-ws:8080` и `INTERNAL_TOKEN` (= `GATEWAY_INTERNAL_TOKEN`)
+  — сервис вызывает `/internal/v1/points/{point_id}/reservations` шлюза, чтобы
+  отправить бронь в точку и отменить её; для этого в `depends_on` добавлен
+  `gateway-ws`;
+- `RABBITMQ_URL` и `POINT_EVENTS_CONSUMER` (`BOOKING_POINT_EVENTS_CONSUMER`,
+  по умолчанию `1`) — очередь `booking-service.point-events` читает
+  `point.reservation.*` из `platform.events`, которые публикует `gateway-ws`;
+  без `RABBITMQ_URL` consumer выключен и сервис работает только по HTTP.
+
 ## Хранилище и базы данных
 
 - `minio` — S3-совместимое хранилище картинок меню. Бакет `${MINIO_BUCKET}`
@@ -69,9 +83,10 @@ VPN-IP точки увидит адрес nginx вместо адреса кли
 - Каждый сервис со своими миграциями получает отдельную БД (создаётся скриптом
   `global-server/postgres/init/01-create-databases.sh` при первой инициализации
   тома `pgdata`): `fleet_sync` — gateway-ws, `restaurant_order` — order-service,
-  `restaurant_menu` — restaurant-menu-service. Это исключает конфликт
-  `alembic_version`. Если том `pgdata` уже существует, создайте БД вручную:
-  `CREATE DATABASE fleet_sync; CREATE DATABASE restaurant_order; CREATE DATABASE restaurant_menu;`.
+  `restaurant_menu` — restaurant-menu-service, `restaurant_booking` —
+  booking-service. Это исключает конфликт `alembic_version`. Если том `pgdata`
+  уже существует, создайте БД вручную:
+  `CREATE DATABASE fleet_sync; CREATE DATABASE restaurant_order; CREATE DATABASE restaurant_menu; CREATE DATABASE restaurant_booking;`.
 
 ## Локальное приложение
 
