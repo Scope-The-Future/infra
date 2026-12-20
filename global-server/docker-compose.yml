@@ -170,6 +170,40 @@ services:
       - -ec
       - alembic upgrade head
     depends_on:
+      identity-role-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  # The postgres init directory is skipped when pgdata already exists. Keep
+  # the runtime role synchronized on every deployment before migrations run.
+  identity-role-init:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGPORT: '5432'
+      PGDATABASE: ${POSTGRES_DB:?required}
+      PGUSER: ${POSTGRES_USER:?required}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?required}
+      IDENTITY_RUNTIME_PASSWORD_FILE: /run/secrets/identity_runtime_password
+    secrets:
+      - identity_runtime_password
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        identity_password="$$(cat "$${IDENTITY_RUNTIME_PASSWORD_FILE}")"
+        export identity_password
+        psql -v ON_ERROR_STOP=1 \
+          -v identity_password="$${identity_password}" <<'SQL'
+        DO $$$$
+        BEGIN
+          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'identity_app') THEN
+            CREATE ROLE identity_app LOGIN;
+          END IF;
+        END
+        $$$$;
+        ALTER ROLE identity_app LOGIN PASSWORD :'identity_password';
+        SQL
+    depends_on:
       postgres: { condition: service_healthy }
     restart: 'no'
 
