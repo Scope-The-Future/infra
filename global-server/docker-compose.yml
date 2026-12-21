@@ -148,7 +148,10 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_booking
       INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
-      DEV_MODE: ${DEV_MODE:-1}
+      DEV_MODE: "0"
+      IDENTITY_JWKS_URL: http://identity-service:8000/.well-known/jwks.json
+      IDENTITY_JWT_ISSUER: ${JWT_ISSUER:?required}
+      IDENTITY_JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
       # gateway-ws internal API: cloud reservations are pushed to the point
       # (place/cancel) through the gateway's WebSocket connection.
       GATEWAY_URL: http://gateway-ws:8080
@@ -324,12 +327,14 @@ services:
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       MENU_SERVICE_URL: http://restaurant-menu-service:8000
       GATEWAY_URL: http://gateway-ws:8080
+      BOOKING_SERVICE_URL: http://booking-service:8000
       ORDER_SERVICE_URL: http://order-service:8000
       IDENTITY_SERVICE_URL: http://identity-service:8000
     depends_on:
       restaurant-menu-service: { condition: service_started }
       order-service: { condition: service_started }
       gateway-ws: { condition: service_started }
+      booking-service: { condition: service_started }
       identity-service: { condition: service_started }
     restart: unless-stopped
 
