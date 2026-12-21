@@ -5,5 +5,5 @@
 ..env.*
 !/.env.example
 
-# Секреты identity-service: готовятся secrets manager, в git не попадают.
+# Локальные секреты не попадают в Git.
 global-server/secrets/
