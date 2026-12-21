@@ -321,7 +321,6 @@ services:
   client-site-api:
     build: ../../client-site/order-site 3/backend
     environment:
-      POINT_ID: ${CLIENT_SITE_POINT_ID:?required}
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       MENU_SERVICE_URL: http://restaurant-menu-service:8000
       ORDER_SERVICE_URL: http://order-service:8000
