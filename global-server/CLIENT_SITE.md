@@ -1,15 +1,11 @@
 # Подключение сайта
 
 Рядом расположить `infra`, `cloud-platform` и `client-site`. Использовать ветки
-`feature/client-site-compose` в infra, `feature/site-socket-integration` в cloud-platform и
-`feature/connect-cloud-api` в client-site. Cloud-ветка основана на
-`test/socket-tests`, infra-ветка — на `tests/socket-tests`.
+`feature/client-site-compose` в infra, `feature/customer-registration` в cloud-platform и
+`feature/customer-registration` в client-site. Cloud-ветка включает изменения интеграции и основана на `test/socket-tests`; infra-ветка — на `tests/socket-tests`.
 
-В `.env` задать `CLIENT_SITE_POINT_ID` — UUID точки, которая уже отправила меню,
-а также общие JWT_ISSUER/JWT_AUDIENCE и секреты согласно `.env.example` и
-`identity/README.md`. Нужна заранее созданная роль identity_app и отдельный
-активный клиент с назначением customer. Bootstrap создаёт администратора, но не
-клиентский аккаунт. Регистрация клиентов и обновление токенов ещё не реализованы.
+Сайт получает список всех активных точек из gateway. После выбора онлайн-точки запрашивает её меню по WebSocket; gateway сохраняет снимок в сервис меню. Для офлайн-точки показывается сохранённое меню без возможности заказа, если снимок существует. В `.env` задайте общие JWT_ISSUER/JWT_AUDIENCE и секреты согласно `.env.example` и
+`identity/README.md`. Роль identity_app создаётся при запуске identity; пользователь может зарегистрироваться на сайте. обновление токенов ещё не реализовано.
 
 После запуска сайта через Compose: `http://site.localhost/`; nginx направляет
 `/api/site/*` в FastAPI сайта. Тот обращается к menu, order и identity; внутренний
