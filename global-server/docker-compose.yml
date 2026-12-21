@@ -98,7 +98,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_order
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
       PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL:-}
-      DEV_MODE: ${DEV_MODE:-1}
+      DEV_MODE: "0"
+      IDENTITY_JWKS_URL: http://identity-service:8000/.well-known/jwks.json
+      IDENTITY_JWT_ISSUER: ${JWT_ISSUER:?required}
+      IDENTITY_JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
     ports:
       - "8001:8000"
     depends_on:
@@ -246,6 +249,24 @@ services:
       retries: 5
     restart: unless-stopped
 
+  client-site-api:
+    build: ../../client-site/order-site 3/backend
+    environment:
+      POINT_ID: ${CLIENT_SITE_POINT_ID:?required}
+      GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
+      MENU_SERVICE_URL: http://restaurant-menu-service:8000
+      ORDER_SERVICE_URL: http://order-service:8000
+      IDENTITY_SERVICE_URL: http://identity-service:8000
+    depends_on:
+      restaurant-menu-service: { condition: service_started }
+      order-service: { condition: service_started }
+      identity-service: { condition: service_started }
+    restart: unless-stopped
+
+  client-site:
+    build: ../../client-site/order-site 3/frontend
+    restart: unless-stopped
+
   # Единственная внешняя точка входа. Порты сервисов выше оставлены для
   # отладки; после проверки их можно привязать к 127.0.0.1 или убрать.
   nginx:
@@ -255,6 +276,8 @@ services:
     volumes:
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
     depends_on:
+      client-site:             { condition: service_started }
+      client-site-api:         { condition: service_started }
       gateway-ws:              { condition: service_started }
       order-service:           { condition: service_started }
       restaurant-menu-service: { condition: service_started }
