@@ -4,7 +4,7 @@
 `feature/client-site-compose` в infra, `feature/customer-registration` в cloud-platform и
 `feature/customer-registration` в client-site. Cloud-ветка включает изменения интеграции и основана на `test/socket-tests`; infra-ветка — на `tests/socket-tests`.
 
-Сайт получает список точек с загруженным меню из сервиса меню. В `.env` задайте общие JWT_ISSUER/JWT_AUDIENCE и секреты согласно `.env.example` и
+Сайт получает список подключённых точек через gateway. После выбора запрашивает меню у точки по WebSocket; gateway сохраняет снимок в сервис меню. В `.env` задайте общие JWT_ISSUER/JWT_AUDIENCE и секреты согласно `.env.example` и
 `identity/README.md`. Нужна заранее созданная роль identity_app и отдельный
 клиентский аккаунт. Зарегистрироваться можно на сайте; обновление токенов ещё не реализовано.
 

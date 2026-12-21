@@ -323,11 +323,13 @@ services:
     environment:
       GATEWAY_INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       MENU_SERVICE_URL: http://restaurant-menu-service:8000
+      GATEWAY_URL: http://gateway-ws:8080
       ORDER_SERVICE_URL: http://order-service:8000
       IDENTITY_SERVICE_URL: http://identity-service:8000
     depends_on:
       restaurant-menu-service: { condition: service_started }
       order-service: { condition: service_started }
+      gateway-ws: { condition: service_started }
       identity-service: { condition: service_started }
     restart: unless-stopped
 
