@@ -79,53 +79,17 @@ services:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
-  # Both jobs use the existing shared PostgreSQL database and the service setup image.
-  identity-migrate:
-    build:
-      context: ../../cloud-platform/services/identity-service
-      target: setup
-    environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_DB: ${POSTGRES_DB:?required}
-      POSTGRES_USER: ${POSTGRES_USER:?required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-    command:
-      - sh
-      - -ec
-      - alembic upgrade head
-    depends_on:
-      postgres: { condition: service_healthy }
-    restart: 'no'
-
-  identity-bootstrap:
-    build:
-      context: ../../cloud-platform/services/identity-service
-      target: setup
-    environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_DB: ${POSTGRES_DB:?required}
-      POSTGRES_USER: ${POSTGRES_USER:?required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      IDENTITY_ADMIN_LOGIN: ${IDENTITY_ADMIN_LOGIN:?required}
-      IDENTITY_ADMIN_PASSWORD_FILE: /run/secrets/identity_admin_password
-    secrets:
-      - identity_admin_password
-    command: [python, db/bootstrap.py]
-    depends_on:
-      identity-migrate: { condition: service_completed_successfully }
-    restart: 'no'
-
   identity-service:
     build:
       context: ../../cloud-platform/services/identity-service
-      target: runtime
-    # Do not pass the owner's shared .env credentials into the runtime container.
+
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_DB: ${POSTGRES_DB:?required}
+      IDENTITY_MIGRATION_DATABASE_URL_FILE: /run/secrets/identity_migration_database_url
+      IDENTITY_ADMIN_LOGIN: ${IDENTITY_ADMIN_LOGIN:?required}
+      IDENTITY_ADMIN_PASSWORD_FILE: /run/secrets/identity_admin_password
       POSTGRES_USER: identity_app
       POSTGRES_PASSWORD_FILE: /run/secrets/identity_runtime_password
       REDIS_URL: ${IDENTITY_REDIS_URL:-redis://redis:6379/0}
@@ -142,13 +106,14 @@ services:
     secrets:
       - identity_runtime_password
       - identity_encryption_key
+      - identity_admin_password
+      - identity_migration_database_url
     ports:
       - "8004:8000"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
-      identity-bootstrap: { condition: service_completed_successfully }
 
   # reference-books-nomenclature-service:
   #   build: ../../cloud-platform/services/reference-books-nomenclature-service
@@ -195,6 +160,9 @@ secrets:
     file: ${IDENTITY_KEY_ENCRYPTION_KEY_FILE:?required}
   identity_admin_password:
     file: ${IDENTITY_ADMIN_PASSWORD_FILE:?required}
+
+  identity_migration_database_url:
+    file: ${IDENTITY_MIGRATION_DATABASE_URL_FILE:?required}
 
 volumes:
   pgdata:
