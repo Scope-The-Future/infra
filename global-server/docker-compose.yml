@@ -177,11 +177,13 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_DB: ${POSTGRES_DB:?required}
-      IDENTITY_MIGRATION_DATABASE_URL_FILE: /run/secrets/identity_migration_database_url
+      IDENTITY_MIGRATION_USER: ${POSTGRES_USER:?required}
+      IDENTITY_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      IDENTITY_RUNTIME_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?required}
       IDENTITY_ADMIN_LOGIN: ${IDENTITY_ADMIN_LOGIN:?required}
-      IDENTITY_ADMIN_PASSWORD_FILE: /run/secrets/identity_admin_password
+      IDENTITY_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:?required}
       POSTGRES_USER: identity_app
-      POSTGRES_PASSWORD_FILE: /run/secrets/identity_runtime_password
+      POSTGRES_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?required}
       REDIS_URL: ${IDENTITY_REDIS_URL:-redis://redis:6379/0}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: '5672'
@@ -191,13 +193,8 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:?required}
       JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
       KEY_ENCRYPTION_ID: ${KEY_ENCRYPTION_ID:?required}
-      KEY_ENCRYPTION_KEY_FILE: /run/secrets/identity_encryption_key
+      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:?required}
       KEY_GRACE_DAYS: ${KEY_GRACE_DAYS:-7}
-    secrets:
-      - identity_runtime_password
-      - identity_encryption_key
-      - identity_admin_password
-      - identity_migration_database_url
     ports:
       - "8004:8000"
     depends_on:
@@ -290,17 +287,6 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
-
-secrets:
-  identity_runtime_password:
-    file: ${IDENTITY_RUNTIME_PASSWORD_FILE:?required}
-  identity_encryption_key:
-    file: ${IDENTITY_KEY_ENCRYPTION_KEY_FILE:?required}
-  identity_admin_password:
-    file: ${IDENTITY_ADMIN_PASSWORD_FILE:?required}
-
-  identity_migration_database_url:
-    file: ${IDENTITY_MIGRATION_DATABASE_URL_FILE:?required}
 
 volumes:
   pgdata:
