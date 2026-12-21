@@ -172,89 +172,21 @@ services:
       start_period: 20s
     restart: unless-stopped
 
-  # Both jobs use the existing shared PostgreSQL database and the service setup image.
-  identity-migrate:
-    build:
-      context: ../../cloud-platform/services/identity-service
-      target: setup
-    environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_DB: ${POSTGRES_DB:?required}
-      POSTGRES_USER: ${POSTGRES_USER:?required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-    command:
-      - sh
-      - -ec
-      - alembic upgrade head
-    depends_on:
-      identity-role-init: { condition: service_completed_successfully }
-      postgres: { condition: service_healthy }
-    restart: 'no'
-
-  # The postgres init directory is skipped when pgdata already exists. Keep
-  # the runtime role synchronized on every deployment before migrations run.
-  identity-role-init:
-    image: postgres:16-alpine
-    environment:
-      PGHOST: postgres
-      PGPORT: '5432'
-      PGDATABASE: ${POSTGRES_DB:?required}
-      PGUSER: ${POSTGRES_USER:?required}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?required}
-      IDENTITY_RUNTIME_PASSWORD_FILE: /run/secrets/identity_runtime_password
-    secrets:
-      - identity_runtime_password
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        identity_password="$$(cat "$${IDENTITY_RUNTIME_PASSWORD_FILE}")"
-        export identity_password
-        psql -v ON_ERROR_STOP=1 \
-          -v identity_password="$${identity_password}" <<'SQL'
-        DO $$$$
-        BEGIN
-          IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'identity_app') THEN
-            CREATE ROLE identity_app LOGIN;
-          END IF;
-        END
-        $$$$;
-        ALTER ROLE identity_app LOGIN PASSWORD :'identity_password';
-        SQL
-    depends_on:
-      postgres: { condition: service_healthy }
-    restart: 'no'
-
-  identity-bootstrap:
-    build:
-      context: ../../cloud-platform/services/identity-service
-      target: setup
-    environment:
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: '5432'
-      POSTGRES_DB: ${POSTGRES_DB:?required}
-      POSTGRES_USER: ${POSTGRES_USER:?required}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
-      IDENTITY_ADMIN_LOGIN: ${IDENTITY_ADMIN_LOGIN:?required}
-      IDENTITY_ADMIN_PASSWORD_FILE: /run/secrets/identity_admin_password
-    secrets:
-      - identity_admin_password
-    command: [python, db/bootstrap.py]
-    depends_on:
-      identity-migrate: { condition: service_completed_successfully }
-    restart: 'no'
-
   identity-service:
     build:
       context: ../../cloud-platform/services/identity-service
-      target: runtime
-    # Do not pass the owner's shared .env credentials into the runtime container.
+
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_DB: ${POSTGRES_DB:?required}
+      IDENTITY_MIGRATION_USER: ${POSTGRES_USER:?required}
+      IDENTITY_MIGRATION_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      IDENTITY_RUNTIME_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?required}
+      IDENTITY_ADMIN_LOGIN: ${IDENTITY_ADMIN_LOGIN:?required}
+      IDENTITY_ADMIN_PASSWORD: ${IDENTITY_ADMIN_PASSWORD:?required}
       POSTGRES_USER: identity_app
-      POSTGRES_PASSWORD_FILE: /run/secrets/identity_runtime_password
+      POSTGRES_PASSWORD: ${IDENTITY_RUNTIME_PASSWORD:?required}
       REDIS_URL: ${IDENTITY_REDIS_URL:-redis://redis:6379/0}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: '5672'
@@ -264,18 +196,14 @@ services:
       JWT_ISSUER: ${JWT_ISSUER:?required}
       JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
       KEY_ENCRYPTION_ID: ${KEY_ENCRYPTION_ID:?required}
-      KEY_ENCRYPTION_KEY_FILE: /run/secrets/identity_encryption_key
+      KEY_ENCRYPTION_KEY: ${KEY_ENCRYPTION_KEY:?required}
       KEY_GRACE_DAYS: ${KEY_GRACE_DAYS:-7}
-    secrets:
-      - identity_runtime_password
-      - identity_encryption_key
     ports:
       - "8004:8000"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
-      identity-bootstrap: { condition: service_completed_successfully }
 
   # reference-books-nomenclature-service:
   #   build: ../../cloud-platform/services/reference-books-nomenclature-service
@@ -365,14 +293,6 @@ services:
       timeout: 3s
       retries: 5
     restart: unless-stopped
-
-secrets:
-  identity_runtime_password:
-    file: ${IDENTITY_RUNTIME_PASSWORD_FILE:?required}
-  identity_encryption_key:
-    file: ${IDENTITY_KEY_ENCRYPTION_KEY_FILE:?required}
-  identity_admin_password:
-    file: ${IDENTITY_ADMIN_PASSWORD_FILE:?required}
 
 volumes:
   pgdata:
