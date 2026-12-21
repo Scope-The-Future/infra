@@ -99,6 +99,9 @@ services:
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
       PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL:-}
       DEV_MODE: ${DEV_MODE:-1}
+      # gateway-ws internal API: online orders are placed on the point
+      # (place_online_order) before payment.
+      GATEWAY_URL: http://gateway-ws:8080
     ports:
       - "8001:8000"
     depends_on:
