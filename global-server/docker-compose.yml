@@ -101,7 +101,7 @@ services:
       IDENTITY_JWKS_URL: http://identity-service:8000/.well-known/jwks.json
       IDENTITY_JWT_ISSUER: ${JWT_ISSUER:?required}
       IDENTITY_JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
-      DEV_MODE: ${DEV_MODE:-1}
+      DEV_MODE: "0"
       # gateway-ws internal API: online orders are placed on the point
       # (place_online_order) before payment.
       GATEWAY_URL: http://gateway-ws:8080
