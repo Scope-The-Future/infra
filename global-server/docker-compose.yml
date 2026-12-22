@@ -1,3 +1,9 @@
+x-payment-secrets-hidden: &payment-secrets-hidden
+  STRIPE_SECRET_KEY: ""
+  STRIPE_LISTENER_API_KEY: ""
+  STRIPE_WEBHOOK_SECRET: ""
+  PAYMENT_SERVICE_TOKEN: ""
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -89,6 +95,51 @@ services:
         aliases:
           - minio
 
+  payment-service:
+    build: ../../cloud-platform/services/payment-service
+    environment:
+      PAYMENT_SERVICE_TOKEN: ${PAYMENT_SERVICE_TOKEN:-}
+      ORDER_SERVICE_URL: http://order-service:8000
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_WEBHOOK_SECRET_FILE: /run/stripe-listener/signing-secret
+      STRIPE_SUCCESS_URL: ${STRIPE_SUCCESS_URL:-http://site.localhost/}
+      STRIPE_CANCEL_URL: ${STRIPE_CANCEL_URL:-http://site.localhost/}
+    volumes:
+      - stripe-listener-state:/run/stripe-listener:ro
+
+  stripe-listener:
+    image: stripe/stripe-cli:v1.57.0
+    restart: "on-failure:5"
+    environment:
+      STRIPE_API_KEY: ${STRIPE_LISTENER_API_KEY:-${STRIPE_SECRET_KEY:-}}
+    volumes:
+      - stripe-listener-state:/run/stripe-listener
+    depends_on:
+      payment-service: {condition: service_started}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        set -o pipefail
+        case "$$STRIPE_API_KEY" in
+          sk_test_*|rk_test_*) ;;
+          *) echo 'Stripe listener disabled: provide a test API key'; exit 0 ;;
+        esac
+        secret=$$(stripe listen --print-secret 2>/dev/null) || {
+          echo 'Stripe listener could not obtain a signing secret; check the test key and its permissions' >&2
+          exit 1
+        }
+        case "$$secret" in
+          whsec_*) ;;
+          *) echo 'Invalid Stripe listener signing secret' >&2; exit 1 ;;
+        esac
+        printf '%s\n' "$$secret" > /run/stripe-listener/signing-secret.tmp
+        mv /run/stripe-listener/signing-secret.tmp /run/stripe-listener/signing-secret
+        stripe listen --events checkout.session.completed \
+          --forward-to http://payment-service:8000/api/v1/stripe/webhook 2>&1 |
+          awk '{gsub(/whsec_[a-zA-Z0-9_]+/, "[redacted]"); print; fflush()}'
+
   order-service:
     build: ../../cloud-platform/services/order-service
     env_file: .env
@@ -98,6 +149,11 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_order
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
       PAYMENT_SERVICE_URL: ${PAYMENT_SERVICE_URL:-}
+      STRIPE_PAYMENT_SERVICE_URL: http://payment-service:8000
+      STRIPE_SECRET_KEY: ""
+      STRIPE_LISTENER_API_KEY: ""
+      STRIPE_WEBHOOK_SECRET: ""
+      PAYMENT_SERVICE_TOKEN: ${PAYMENT_SERVICE_TOKEN:-}
       IDENTITY_JWKS_URL: http://identity-service:8000/.well-known/jwks.json
       IDENTITY_JWT_ISSUER: ${JWT_ISSUER:?required}
       IDENTITY_JWT_AUDIENCE: ${JWT_AUDIENCE:?required}
@@ -122,6 +178,7 @@ services:
     build: ../../cloud-platform/services/restaurant-menu-service
     env_file: .env
     environment:
+      <<: *payment-secrets-hidden
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_menu
       INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       MINIO_ENDPOINT: http://minio:9000
@@ -149,6 +206,7 @@ services:
     build: ../../cloud-platform/services/booking-service
     env_file: .env
     environment:
+      <<: *payment-secrets-hidden
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/restaurant_booking
       INTERNAL_TOKEN: ${GATEWAY_INTERNAL_TOKEN:?required}
       DEV_MODE: "0"
@@ -219,6 +277,7 @@ services:
     build: ../../cloud-platform/services/gateway-ws   # путь от папки compose
     env_file: .env
     environment:
+      <<: *payment-secrets-hidden
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_USER: ${RABBITMQ_USER:?required}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?required}
@@ -286,6 +345,7 @@ services:
       client-site-api:         { condition: service_started }
       gateway-ws:              { condition: service_started }
       order-service:           { condition: service_started }
+      payment-service:         { condition: service_started }
       restaurant-menu-service: { condition: service_started }
       booking-service:         { condition: service_started }
       identity-service:        { condition: service_started }
@@ -298,6 +358,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  stripe-listener-state:
   pgdata:
   redisdata:
   rabbitmqdata:
